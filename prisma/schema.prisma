@@ -1,0 +1,74 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String
+  orders    Order[]
+  events    Event[]  @relation("organizer")
+  createdAt DateTime @default(now())
+}
+
+model Event {
+  id          String   @id @default(uuid())
+  title       String
+  startsAt    DateTime
+  total       Int
+  available   Int
+  organizerId String
+  organizer   User     @relation("organizer", fields: [organizerId], references: [id])
+  orders      Order[]
+  createdAt   DateTime @default(now())
+
+  @@index([organizerId])
+}
+
+model Order {
+  id        String      @id @default(uuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id])
+  eventId   String
+  event     Event       @relation(fields: [eventId], references: [id])
+  quantity  Int
+  status    OrderStatus @default(PENDING)
+  expiresAt DateTime?
+  createdAt DateTime    @default(now())
+
+  @@index([userId, createdAt])
+  @@index([eventId])
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid())
+  eventId     String    @unique @default(uuid())
+  topic       String
+  payload     Json
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt])
+}
+
+model ProcessedEvent {
+  id          String   @id @default(uuid())
+  consumer    String // which consumer — "email", "expiry", etc.
+  eventId     String // the message's eventId
+  processedAt DateTime @default(now())
+
+  @@unique([consumer, eventId]) // ← the whole mechanism lives here
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  EXPIRED
+  CANCELLED
+}
